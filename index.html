@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>小红线 · 划线与摘录</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, 'PingFang SC', 'Helvetica Neue', sans-serif;
+      background: #EBEBEB;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+    }
+
+    #app {
+      width: 100%;
+      max-width: 390px;
+      min-height: 100vh;
+      background: #F5F5F5;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* ── Pages ── */
+    .page {
+      display: none;
+      flex-direction: column;
+      min-height: 100vh;
+      padding-bottom: 60px;
+    }
+    .page.active { display: flex; }
+
+    /* ── Sticky header ── */
+    .page-header {
+      background: #fff;
+      padding: 14px 16px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid #F0F0F0;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .header-title { font-size: 17px; font-weight: 700; color: #1A1A1A; flex: 1; }
+    .header-sub { font-size: 11px; color: #C0C0C0; }
+    .back-btn {
+      background: none; border: none; cursor: pointer;
+      font-size: 15px; color: #FF2442; padding: 2px 8px 2px 0;
+      display: flex; align-items: center; gap: 2px; font-weight: 500;
+    }
+
+    /* ── Bottom nav ── */
+    #bottom-nav {
+      position: fixed;
+      bottom: 0; left: 50%;
+      transform: translateX(-50%);
+      width: 100%; max-width: 390px;
+      background: #fff;
+      border-top: 1px solid #F0F0F0;
+      display: flex;
+      height: 56px;
+      z-index: 200;
+    }
+    .nav-btn {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 2px;
+      background: none; border: none; cursor: pointer;
+      color: #BBBBBB; font-size: 10px; font-family: inherit;
+      transition: color .15s;
+    }
+    .nav-btn.active { color: #FF2442; }
+    .nav-icon { font-size: 21px; line-height: 1; }
+
+    /* ── Home: post grid ── */
+    .grid-wrap { padding: 12px; }
+    .post-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .post-card {
+      background: #fff;
+      border-radius: 12px;
+      overflow: hidden;
+      cursor: pointer;
+      box-shadow: 0 1px 6px rgba(0,0,0,.07);
+      transition: transform .12s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .post-card:active { transform: scale(.97); }
+
+    .card-cover {
+      width: 100%; aspect-ratio: 3/4;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 52px;
+    }
+    .card-body { padding: 8px 10px 10px; }
+    .card-title {
+      font-size: 13px; font-weight: 500; color: #1A1A1A;
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .card-meta { margin-top: 6px; display: flex; align-items: center; gap: 4px; }
+    .card-avatar { font-size: 14px; }
+    .card-author { font-size: 11px; color: #AAA; flex: 1; }
+    .card-badge {
+      font-size: 10px; padding: 2px 6px;
+      border-radius: 10px; background: #FFF0F2; color: #FF2442;
+    }
+
+    /* ── Post detail ── */
+    #post-scroll { flex: 1; overflow-y: auto; }
+
+    .post-hero {
+      width: 100%; aspect-ratio: 16/9;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 72px;
+    }
+    .post-meta-block {
+      background: #fff;
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid #F5F5F5;
+    }
+    .post-author-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .post-author-avatar { font-size: 22px; }
+    .post-author-name { font-size: 13px; color: #333; font-weight: 500; flex: 1; }
+    .post-cat-badge {
+      font-size: 11px; padding: 3px 9px;
+      border-radius: 10px; background: #FFF0F2; color: #FF2442;
+    }
+    .post-title { font-size: 18px; font-weight: 700; color: #1A1A1A; line-height: 1.4; }
+
+    .hint-bar {
+      padding: 8px 16px;
+      font-size: 11px; color: #C8C8C8;
+      background: #fff;
+      display: flex; align-items: center; gap: 5px;
+    }
+
+    .post-body {
+      background: #fff;
+      padding: 14px 16px 24px;
+      margin-top: 8px;
+    }
+    .post-para {
+      font-size: 15.5px; line-height: 1.9; color: #2A2A2A;
+      margin-bottom: 18px;
+      -webkit-user-select: text; user-select: text;
+    }
+    .post-para:last-child { margin-bottom: 0; }
+
+    /* crowd highlight span */
+    .hl-crowd {
+      padding-bottom: 1px;
+      cursor: default;
+      position: relative;
+    }
+    /* user highlight */
+    .hl-user {
+      padding-bottom: 1px;
+      border-bottom: 1.5px dashed #E07070;
+    }
+    /* crowd count tooltip (desktop hover) */
+    .hl-crowd[data-count]:hover::after {
+      content: attr(data-label);
+      position: absolute;
+      bottom: calc(100% + 4px);
+      left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,.72);
+      color: #fff; font-size: 11px;
+      padding: 3px 8px; border-radius: 6px;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 300;
+    }
+
+    /* ── Selection popup ── */
+    #sel-popup {
+      position: fixed;
+      z-index: 500;
+      display: none;
+      background: #1C1C1E;
+      border-radius: 9px;
+      padding: 3px 3px;
+      gap: 1px;
+      box-shadow: 0 4px 20px rgba(0,0,0,.25);
+      transform: translate(-50%, calc(-100% - 10px));
+    }
+    #sel-popup::after {
+      content: '';
+      position: absolute;
+      top: 100%; left: 50%; transform: translateX(-50%);
+      border: 6px solid transparent;
+      border-top-color: #1C1C1E;
+    }
+    .pop-btn {
+      background: none; border: none; cursor: pointer;
+      color: #fff; font-size: 13.5px; font-family: inherit;
+      padding: 7px 14px; border-radius: 7px; white-space: nowrap;
+      transition: background .12s;
+    }
+    .pop-btn:hover { background: rgba(255,255,255,.12); }
+    .pop-btn.excerpt { color: #FF8FA3; font-weight: 500; }
+    .pop-divider { width: 1px; background: rgba(255,255,255,.18); margin: 5px 0; }
+
+    /* ── Tag bottom-sheet ── */
+    #tag-sheet {
+      position: fixed; inset: 0;
+      z-index: 600;
+      display: none; flex-direction: column; justify-content: flex-end;
+    }
+    #tag-sheet.open { display: flex; }
+    .sheet-backdrop {
+      position: absolute; inset: 0;
+      background: rgba(0,0,0,.4);
+    }
+    .sheet-body {
+      position: relative;
+      background: #fff;
+      border-radius: 20px 20px 0 0;
+      padding: 0 16px 40px;
+      z-index: 1;
+      max-height: 85vh;
+      overflow-y: auto;
+    }
+    .sheet-handle {
+      width: 36px; height: 4px;
+      background: #E0E0E0; border-radius: 2px;
+      margin: 14px auto 18px;
+    }
+    .sheet-title { font-size: 15px; font-weight: 700; color: #1A1A1A; margin-bottom: 10px; }
+    .sheet-quote {
+      font-size: 14px; color: #444; line-height: 1.7;
+      background: #F8F8F8; border-radius: 8px;
+      padding: 10px 12px;
+      border-left: 3px dashed #D0D0D0;
+      margin-bottom: 16px;
+    }
+    .sheet-label { font-size: 12px; color: #999; margin-bottom: 10px; }
+    .chip-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .tag-chip {
+      padding: 6px 13px; border-radius: 20px; font-size: 13px;
+      cursor: pointer; border: 1px solid #E5E5E5;
+      background: #fff; color: #555;
+      transition: all .14s; user-select: none;
+    }
+    .tag-chip.on { background: #FFF0F2; border-color: #FF2442; color: #FF2442; }
+
+    .selected-row { display: flex; gap: 6px; flex-wrap: wrap; min-height: 10px; margin-bottom: 10px; }
+    .sel-tag {
+      display: flex; align-items: center; gap: 4px;
+      background: #FFF0F2; color: #FF2442;
+      border-radius: 20px; padding: 4px 10px; font-size: 12px;
+    }
+    .sel-tag-del {
+      background: none; border: none; cursor: pointer;
+      color: #FF2442; font-size: 15px; line-height: 1; padding: 0;
+    }
+
+    .custom-row { display: flex; gap: 8px; margin-bottom: 18px; }
+    .custom-input {
+      flex: 1; border: 1px solid #E5E5E5; border-radius: 20px;
+      padding: 9px 14px; font-size: 13px; font-family: inherit;
+      outline: none; color: #1A1A1A;
+      transition: border-color .15s;
+    }
+    .custom-input:focus { border-color: #FF2442; }
+    .custom-add {
+      background: #F5F5F5; border: none; border-radius: 20px;
+      padding: 9px 16px; font-size: 13px; font-family: inherit;
+      cursor: pointer; color: #444;
+    }
+
+    .save-btn {
+      width: 100%; background: #FF2442; color: #fff;
+      border: none; border-radius: 13px;
+      padding: 15px; font-size: 15px; font-weight: 600;
+      font-family: inherit; cursor: pointer;
+      transition: opacity .15s;
+    }
+    .save-btn:active { opacity: .85; }
+
+    /* ── Excerpt book page ── */
+    .search-bar {
+      background: #fff;
+      padding: 10px 14px 0;
+      position: sticky; top: 0; z-index: 50;
+      border-bottom: 1px solid #F0F0F0;
+    }
+    .search-wrap {
+      background: #F3F3F3; border-radius: 20px;
+      display: flex; align-items: center;
+      padding: 9px 14px; gap: 7px;
+    }
+    .search-icon { color: #BBB; font-size: 14px; }
+    .search-input {
+      flex: 1; border: none; background: none;
+      font-size: 14px; font-family: inherit;
+      outline: none; color: #1A1A1A;
+    }
+    .search-input::placeholder { color: #C0C0C0; }
+    .filter-scroll {
+      display: flex; gap: 7px;
+      overflow-x: auto; padding: 10px 0 10px;
+      scrollbar-width: none;
+    }
+    .filter-scroll::-webkit-scrollbar { display: none; }
+    .f-chip {
+      padding: 4px 13px; border-radius: 20px;
+      font-size: 12px; white-space: nowrap;
+      cursor: pointer; border: 1px solid #E5E5E5;
+      background: #fff; color: #666;
+      transition: all .14s; flex-shrink: 0;
+    }
+    .f-chip.on { background: #FF2442; border-color: #FF2442; color: #fff; }
+
+    .ex-header {
+      padding: 12px 16px 4px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .ex-count { font-size: 12px; color: #AAAAAA; }
+    .export-btn {
+      font-size: 12px; color: #FF2442;
+      border: 1px solid #FF2442; border-radius: 14px;
+      padding: 4px 13px; background: none;
+      cursor: pointer; font-family: inherit;
+    }
+
+    .ex-list { padding: 0 12px 16px; flex: 1; }
+    .ex-item {
+      background: #fff; border-radius: 12px;
+      padding: 14px; margin-bottom: 9px;
+      box-shadow: 0 1px 5px rgba(0,0,0,.05);
+    }
+    .ex-text {
+      font-size: 14.5px; color: #1A1A1A; line-height: 1.75;
+      border-left: 3px dashed #CCCCCC;
+      padding-left: 10px; margin-bottom: 9px;
+    }
+    .ex-source { font-size: 11px; color: #BBBBBB; margin-bottom: 7px; }
+    .ex-tags { display: flex; gap: 5px; flex-wrap: wrap; }
+    .ex-tag {
+      font-size: 11px; padding: 2px 8px;
+      border-radius: 10px; background: #FFF0F2; color: #FF2442;
+    }
+
+    .empty-state {
+      text-align: center; padding: 64px 24px;
+      color: #C8C8C8;
+    }
+    .empty-icon { font-size: 44px; margin-bottom: 10px; }
+    .empty-text { font-size: 14px; }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed;
+      bottom: 72px; left: 50%; transform: translateX(-50%);
+      background: rgba(26,26,26,.82);
+      color: #fff; font-size: 13px;
+      padding: 9px 18px; border-radius: 20px;
+      z-index: 1000;
+      opacity: 0; transition: opacity .22s;
+      pointer-events: none; white-space: nowrap;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ═══ PAGE: HOME ═══ -->
+  <div id="page-home" class="page active">
+    <div class="page-header">
+      <span class="header-title">✦ 小红线</span>
+      <span class="header-sub">划出每一个打动你的句子</span>
+    </div>
+    <div class="grid-wrap">
+      <div class="post-grid" id="post-grid"></div>
+    </div>
+  </div>
+
+  <!-- ═══ PAGE: POST ═══ -->
+  <div id="page-post" class="page">
+    <div class="page-header">
+      <button class="back-btn" onclick="goHome()">‹ 返回</button>
+      <span class="header-title" id="post-cat-label"></span>
+    </div>
+    <div id="post-scroll">
+      <div id="post-inner"></div>
+    </div>
+  </div>
+
+  <!-- ═══ PAGE: EXCERPTS ═══ -->
+  <div id="page-excerpts" class="page">
+    <div class="page-header">
+      <span class="header-title">我的摘录本</span>
+    </div>
+    <div class="search-bar">
+      <div class="search-wrap">
+        <span class="search-icon">⌕</span>
+        <input class="search-input" id="search-input" placeholder="搜索摘录内容或标签…" oninput="renderExcerpts()" type="search">
+      </div>
+      <div class="filter-scroll" id="filter-row"></div>
+    </div>
+    <div class="ex-header">
+      <span class="ex-count" id="ex-count"></span>
+      <button class="export-btn" onclick="exportCSV()">↓ 导出 CSV</button>
+    </div>
+    <div class="ex-list" id="ex-list"></div>
+  </div>
+
+  <!-- ═══ BOTTOM NAV ═══ -->
+  <nav id="bottom-nav">
+    <button class="nav-btn active" id="nav-home" onclick="goHome()">
+      <span class="nav-icon">📖</span>
+      <span>发现</span>
+    </button>
+    <button class="nav-btn" id="nav-exc" onclick="goExcerpts()">
+      <span class="nav-icon">✦</span>
+      <span>摘录本</span>
+    </button>
+  </nav>
+
+  <!-- ═══ SELECTION POPUP ═══ -->
+  <div id="sel-popup">
+    <button class="pop-btn" onmousedown="e_hl(event)">划线</button>
+    <div class="pop-divider"></div>
+    <button class="pop-btn excerpt" onmousedown="e_ex(event)">摘录</button>
+  </div>
+
+  <!-- ═══ TAG BOTTOM-SHEET ═══ -->
+  <div id="tag-sheet">
+    <div class="sheet-backdrop" onclick="closeSheet()"></div>
+    <div class="sheet-body">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">添加到摘录本</div>
+      <div class="sheet-quote" id="sheet-quote"></div>
+      <div class="sheet-label">AI 建议标签（点击选择）</div>
+      <div class="chip-row" id="chip-row"></div>
+      <div class="selected-row" id="selected-row"></div>
+      <div class="custom-row">
+        <input class="custom-input" id="custom-tag-input" placeholder="自定义标签…" onkeydown="tagKeydown(event)">
+        <button class="custom-add" onclick="addCustomTag()">添加</button>
+      </div>
+      <button class="save-btn" onclick="saveExcerpt()">保存到摘录本</button>
+    </div>
+  </div>
+
+  <!-- ═══ TOAST ═══ -->
+  <div id="toast"></div>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+//  DATA
+// ══════════════════════════════════════════
+const POSTS = [
+  {
+    id: 'p1', category: '职场',
+    title: '工作三年，我终于想通了',
+    author: '小林在打工', avatar: '👩‍💼',
+    bg: 'linear-gradient(135deg,#FFE4EC,#FFAFC0)',
+    emoji: '💼',
+    paras: [
+      '入职第一年，我以为努力就是一切。每天最后一个走，PPT 改到凌晨，周末主动回邮件。结果年终绩效 B+，同组什么都没加班的同事拿了 A。',
+      '那段时间我非常委屈，觉得公司不公平，觉得自己怀才不遇。直到 mentor 问了我一个问题：你知道公司真正需要你解决什么问题吗？',
+      '我愣住了。我以为努力本身就是答案，但其实努力只是工具。真正重要的是：你有没有在解决正确的问题？',
+      '后来我换了一个思路。每接一个任务，先问自己三件事：这件事对谁最重要？成功的标准是什么？我有没有在做能被看见的事情？',
+      '这三个问题救了我。不是说要变得功利，而是要让自己的努力有方向。我们拥有的不止是一份工作，而是非常广阔的人生啊，不要把最好的精力全部耗在看不见的努力里。',
+      '如果你也在职场里感到迷茫，不妨先停下来想想：你在解决谁的问题？'
+    ]
+  },
+  {
+    id: 'p2', category: '生活感悟',
+    title: '一个人住了两年，学到的 8 件事',
+    author: '浮光与掠影', avatar: '🌙',
+    bg: 'linear-gradient(135deg,#E8F5FF,#B8DEFF)',
+    emoji: '🏠',
+    paras: [
+      '独居之前，我以为一个人生活会很孤独。独居之后，我发现孤独是可以管理的，但邋遢不行。',
+      '第一件事：冰箱永远备着两颗鸡蛋和一把挂面。不管多晚回家，不管多累，都能有一碗热乎的东西吃。这是对自己最低限度的照顾。',
+      '第二件事：养一盆很好养活的植物。我养的是绿萝，它让我记得这个家不只有我。',
+      '第三件事：学会在某个周五晚上，给自己做一顿很认真的饭，打开一瓶红酒，看一部一直想看的电影。仪式感不是给别人看的。',
+      '最重要的是：接受有些夜晚就是会难过。不需要立刻解决它，也不需要找人倾诉。就让它在那里，第二天早上起来，往往就好了。',
+      '一个人生活教会我的最重要的事：你必须是自己最可靠的人。不是因为没有人爱你，而是因为你应该值得被好好对待，首先是被自己。'
+    ]
+  },
+  {
+    id: 'p3', category: '旅行攻略',
+    title: '大理 5 天 4 夜｜手把手订到人气民宿',
+    author: '一直在路上的圆圆', avatar: '🗺️',
+    bg: 'linear-gradient(135deg,#E8FAF0,#A8E8C4)',
+    emoji: '⛰️',
+    paras: [
+      '去年十月去了大理，提前查了非常多的攻略，踩了一些坑也发现了宝藏，整理出来分享给大家。',
+      '【关于订民宿】热门民宿一定要提前 30 天放号，尤其是苍山洱海景观房，节假日前后甚至需要提前 45 天。我之前看到的攻略说提前一周就够，差点没订到。',
+      '建议住在双廊或才村码头附近，离洱海近，早起散步看日出非常治愈。古城里虽然热闹，但商业气息太重，适合逛街不适合住。',
+      '【交通】大理古城和双廊之间打滴滴大概 50–60 元，骑行环洱海全程约 120 公里，可以分两天骑，非常推荐。',
+      '【避坑】古城里的"正宗乳扇"基本都一样，不用被导游带着走。隐藏的好吃的在古城内部的巷子里，找当地人推荐的早餐店，10 块钱以内吃得非常好。',
+      '大理给我最大的感受是：这是一个让你觉得"可以在这里多待一段时间"的地方。它不急，你也可以不急。'
+    ]
+  },
+  {
+    id: 'p4', category: '职场',
+    title: '被裁员第 30 天，几句实在话',
+    author: '前互联网打工人', avatar: '🧘',
+    bg: 'linear-gradient(135deg,#F3F0FF,#D4B8FF)',
+    emoji: '🌱',
+    paras: [
+      '三月份被裁，五月还没找到工作。不是没有面试，是投了很多简历，也谈了几家，但最后都没有结果。',
+      '以前在公司的时候，总觉得自己"还算不错"，项目经验丰富，积极上进。但走出去才发现，市场的尺子和公司内部的尺子不一样。',
+      '有一件事对我触动很大：我以前的核心竞争力，是"熟悉这家公司的内部流程"。这个东西，到了外面一文不值。',
+      '现在我每天做的一件事：花一小时更新自己的能力资产表。不是简历，是对真实技能的盘点——我能独立做成什么？我有没有可以带走的方法论？',
+      '建议所有还在职的人：每个季度问自己一次，如果明天被裁，你的简历能写什么？不要等到失业才开始整理自己。',
+      '工作是生活的一部分，不是全部。这段时间我开始跑步，开始做饭，发现生活里有很多东西是被工作挤压掉的。'
+    ]
+  },
+  {
+    id: 'p5', category: '生活感悟',
+    title: '写给还在焦虑的你：25 岁没什么大不了',
+    author: '慢慢来的 Mia', avatar: '🌸',
+    bg: 'linear-gradient(135deg,#FFFAE8,#FFE8A0)',
+    emoji: '✨',
+    paras: [
+      '25 岁生日那天，我列了一张单子，写下了所有"应该在 25 岁完成"的事：稳定工作、攒够钱、有男朋友、开始健身……',
+      '然后我看着这张单子，一条都没完成，笑了。',
+      '我们从小被灌输了很多"时间表"，好像人生是有标准答案的考卷，某个年龄没完成某件事就是落后了。',
+      '但我现在觉得，这些时间表根本不是给我们定的，是给"平均意义上的人"定的。而你不是平均意义上的人，你是你自己。',
+      '让我真正平静下来的一个想法是：那些"应该"，有多少真的是我想要的，有多少只是因为别人都这样？',
+      '25 岁最宝贵的不是你已经完成了什么，而是你还有大把时间可以走错路、可以重来、可以选择。这种自由，以后会越来越少的。',
+      '不焦虑是做不到的，但可以练习和焦虑共存：认出它，承认它，然后去做今天你能做的事。'
+    ]
+  }
+]
+
+// Pre-seeded crowd data (simulating community highlights)
+const CROWD = [
+  { postId:'p1', text:'我们拥有的不止是一份工作，而是非常广阔的人生啊', count:203 },
+  { postId:'p1', text:'努力只是工具', count:89 },
+  { postId:'p1', text:'让自己的努力有方向', count:67 },
+  { postId:'p1', text:'你有没有在解决正确的问题', count:134 },
+  { postId:'p2', text:'你必须是自己最可靠的人', count:156 },
+  { postId:'p2', text:'仪式感不是给别人看的', count:134 },
+  { postId:'p2', text:'接受有些夜晚就是会难过', count:112 },
+  { postId:'p2', text:'冰箱永远备着两颗鸡蛋和一把挂面', count:78 },
+  { postId:'p3', text:'提前 30 天放号', count:287 },
+  { postId:'p3', text:'骑行环洱海全程约 120 公里', count:67 },
+  { postId:'p4', text:'如果明天被裁，你的简历能写什么', count:198 },
+  { postId:'p4', text:'工作是生活的一部分，不是全部', count:145 },
+  { postId:'p4', text:'熟悉这家公司的内部流程', count:89 },
+  { postId:'p5', text:'你不是平均意义上的人，你是你自己', count:167 },
+  { postId:'p5', text:'25 岁最宝贵的不是你已经完成了什么，而是你还有大把时间可以走错路', count:203 },
+  { postId:'p5', text:'和焦虑共存', count:134 },
+]
+
+// ══════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════
+let currentPostId = null
+let pending = null          // { text, postId, paraIdx }
+let pendingExText = null
+let selTags = []
+let activeFilter = 'all'
+
+let userHls  = JSON.parse(localStorage.getItem('xhl-hl')  || '[]')
+let excerpts = JSON.parse(localStorage.getItem('xhl-ex')  || '[]')
+
+// ══════════════════════════════════════════
+//  UTILS
+// ══════════════════════════════════════════
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2) }
+
+function toast(msg){
+  const t=document.getElementById('toast')
+  t.textContent=msg; t.classList.add('show')
+  setTimeout(()=>t.classList.remove('show'),2200)
+}
+
+function saveHls(){ localStorage.setItem('xhl-hl', JSON.stringify(userHls)) }
+function saveEx(){  localStorage.setItem('xhl-ex', JSON.stringify(excerpts)) }
+
+// Crowd color: lighter gray = fewer people, darker = more
+function crowdColor(n){
+  if(n>=150) return '#555'
+  if(n>=80)  return '#888'
+  if(n>=30)  return '#AAA'
+  return '#CCC'
+}
+function crowdStroke(n){
+  if(n>=150) return '2px'
+  if(n>=50)  return '1.5px'
+  return '1px'
+}
+
+// ══════════════════════════════════════════
+//  PARAGRAPH RENDERING
+// ══════════════════════════════════════════
+function applyToSegs(segs, hlText, type, count){
+  const out=[]
+  for(const seg of segs){
+    if(seg.type!=='plain'){ out.push(seg); continue }
+    const i=seg.text.indexOf(hlText)
+    if(i===-1){ out.push(seg); continue }
+    if(i>0) out.push({text:seg.text.slice(0,i),type:'plain'})
+    out.push({text:hlText,type,count})
+    const rest=seg.text.slice(i+hlText.length)
+    if(rest) out.push({text:rest,type:'plain'})
+  }
+  return out
+}
+
+function renderPara(text, postId, paraIdx){
+  let segs=[{text,type:'plain'}]
+
+  // crowd highlights (longest first to avoid nested matches)
+  const cc=CROWD.filter(h=>h.postId===postId && text.includes(h.text))
+                .sort((a,b)=>b.text.length-a.text.length)
+  for(const h of cc) segs=applyToSegs(segs,h.text,'crowd',h.count)
+
+  // user highlights
+  const uh=userHls.filter(h=>h.postId===postId && h.paraIdx===paraIdx)
+  for(const h of uh) segs=applyToSegs(segs,h.text,'user',0)
+
+  return segs.map(s=>{
+    if(s.type==='plain') return esc(s.text)
+    if(s.type==='crowd'){
+      const col=crowdColor(s.count), str=crowdStroke(s.count)
+      return `<span class="hl-crowd" style="border-bottom:${str} dashed ${col};padding-bottom:1px" data-count="${s.count}" data-label="${s.count} 人划过这里">${esc(s.text)}</span>`
+    }
+    // user
+    return `<span class="hl-user">${esc(s.text)}</span>`
+  }).join('')
+}
+
+function rerenderPara(postId, paraIdx){
+  const el=document.querySelector(`.post-para[data-pid="${postId}"][data-idx="${paraIdx}"]`)
+  if(!el) return
+  const post=POSTS.find(p=>p.id===postId)
+  if(!post) return
+  el.innerHTML=renderPara(post.paras[paraIdx], postId, paraIdx)
+}
+
+// ══════════════════════════════════════════
+//  NAVIGATION
+// ══════════════════════════════════════════
+function setPage(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'))
+  document.getElementById('page-'+id).classList.add('active')
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'))
+  if(id==='home')     document.getElementById('nav-home').classList.add('active')
+  if(id==='excerpts') document.getElementById('nav-exc').classList.add('active')
+}
+
+function goHome(){
+  setPage('home')
+  currentPostId=null
+  hidePopup()
+}
+
+function openPost(postId){
+  currentPostId=postId
+  const post=POSTS.find(p=>p.id===postId)
+  document.getElementById('post-cat-label').textContent=post.category
+
+  const html=`
+    <div class="post-hero" style="background:${post.bg}">${post.emoji}</div>
+    <div class="post-meta-block">
+      <div class="post-author-row">
+        <span class="post-author-avatar">${post.avatar}</span>
+        <span class="post-author-name">${post.author}</span>
+        <span class="post-cat-badge">${post.category}</span>
+      </div>
+      <h2 class="post-title">${esc(post.title)}</h2>
+    </div>
+    <div class="hint-bar">💡 长按 / 划选文字，可划线或摘录</div>
+    <div class="post-body">
+      ${post.paras.map((p,i)=>`
+        <p class="post-para" data-pid="${post.id}" data-idx="${i}">${renderPara(p,post.id,i)}</p>
+      `).join('')}
+    </div>
+  `
+  document.getElementById('post-inner').innerHTML=html
+  document.getElementById('post-scroll').scrollTop=0
+  setPage('post')
+}
+
+function goExcerpts(){
+  setPage('excerpts')
+  renderExcerpts()
+}
+
+// ══════════════════════════════════════════
+//  HOME RENDER
+// ══════════════════════════════════════════
+function renderHome(){
+  document.getElementById('post-grid').innerHTML=POSTS.map(p=>`
+    <div class="post-card" onclick="openPost('${p.id}')">
+      <div class="card-cover" style="background:${p.bg}">${p.emoji}</div>
+      <div class="card-body">
+        <div class="card-title">${esc(p.title)}</div>
+        <div class="card-meta">
+          <span class="card-avatar">${p.avatar}</span>
+          <span class="card-author">${p.author}</span>
+          <span class="card-badge">${p.category}</span>
+        </div>
+      </div>
+    </div>
+  `).join('')
+}
+
+// ══════════════════════════════════════════
+//  SELECTION HANDLING
+// ══════════════════════════════════════════
+function checkSel(){
+  const sel=window.getSelection()
+  if(!sel||sel.isCollapsed){ hidePopup(); return }
+  const text=sel.toString().trim()
+  if(text.length<2){ hidePopup(); return }
+
+  // Must be inside a post-para
+  const range=sel.getRangeAt(0)
+  let node=range.commonAncestorContainer
+  let el=node.nodeType===3?node.parentElement:node
+  let paraEl=null
+  while(el){
+    if(el.classList?.contains('post-para')){ paraEl=el; break }
+    el=el.parentElement
+  }
+  if(!paraEl){ hidePopup(); return }
+
+  pending={
+    text, postId:paraEl.dataset.pid,
+    paraIdx:parseInt(paraEl.dataset.idx),
+    range:range.cloneRange()
+  }
+
+  // Position popup (fixed, viewport coords)
+  const rect=range.getBoundingClientRect()
+  const pop=document.getElementById('sel-popup')
+  pop.style.display='flex'
+  const cx=rect.left+rect.width/2
+  const ty=rect.top+window.scrollY
+  // clamp X to app bounds
+  const appR=document.getElementById('app').getBoundingClientRect()
+  const clampedX=Math.max(appR.left+70, Math.min(cx, appR.right-70))
+  pop.style.left=clampedX+'px'
+  pop.style.top=(rect.top-2)+'px'
+}
+
+function hidePopup(){
+  document.getElementById('sel-popup').style.display='none'
+}
+
+// Use mousedown on popup buttons to capture before blur clears selection
+function e_hl(e){
+  e.preventDefault()
+  doHighlight()
+}
+function e_ex(e){
+  e.preventDefault()
+  doExcerpt()
+}
+
+// ══════════════════════════════════════════
+//  ACTIONS
+// ══════════════════════════════════════════
+function doHighlight(){
+  if(!pending) return
+  const {text,postId,paraIdx}=pending
+  const dup=userHls.some(h=>h.postId===postId&&h.paraIdx===paraIdx&&h.text===text)
+  if(!dup){
+    userHls.push({id:uid(),postId,paraIdx,text,type:'underline',ts:Date.now()})
+    saveHls()
+  }
+  window.getSelection()?.removeAllRanges()
+  hidePopup()
+  pending=null
+  rerenderPara(postId,paraIdx)
+  toast('已划线 ✓')
+}
+
+function doExcerpt(){
+  if(!pending) return
+  const {text,postId,paraIdx}=pending
+  // add underline mark
+  const dup=userHls.some(h=>h.postId===postId&&h.paraIdx===paraIdx&&h.text===text)
+  if(!dup){
+    userHls.push({id:uid(),postId,paraIdx,text,type:'excerpt',ts:Date.now()})
+    saveHls()
+  }
+  pendingExText=text
+  const pid=postId, pidx=paraIdx
+  window.getSelection()?.removeAllRanges()
+  hidePopup()
+  pending=null
+  rerenderPara(pid,pidx)
+  openSheet(text,postId)
+}
+
+// ══════════════════════════════════════════
+//  TAG SHEET
+// ══════════════════════════════════════════
+function suggestTags(text,postId){
+  const post=POSTS.find(p=>p.id===postId)
+  const cat=post?.category||''
+  const set=new Set()
+  const catMap={
+    '职场':         ['#职场干货','#职业发展'],
+    '生活感悟':     ['#生活感悟','#自我成长'],
+    '旅行攻略':     ['#旅行攻略','#实用 tips'],
+  }
+  if(catMap[cat]) catMap[cat].forEach(t=>set.add(t))
+  if(/方法|技巧|流程|步骤|\d+天|\d+小时|提前/.test(text)) set.add('#可执行信息')
+  if(/人生|感悟|觉得|内心|自己|值得/.test(text))           set.add('#金句')
+  if(/必|一定|推荐|建议|适合/.test(text))                  set.add('#强推')
+  if(/工作|职场|裁员|简历|公司/.test(text))                set.add('#职场')
+  if(/旅行|民宿|攻略|订|行程/.test(text))                  set.add('#旅行')
+  if(/焦虑|平静|难过|情绪|接受/.test(text))                set.add('#情绪管理')
+  return [...set].slice(0,5)
+}
+
+function openSheet(text,postId){
+  selTags=[]
+  document.getElementById('sheet-quote').textContent=text
+  const sugg=suggestTags(text,postId)
+  document.getElementById('chip-row').innerHTML=sugg.map(t=>
+    `<div class="tag-chip" data-tag="${t}" onclick="toggleChip(this,'${t}')">${t}</div>`
+  ).join('')
+  document.getElementById('selected-row').innerHTML=''
+  document.getElementById('custom-tag-input').value=''
+  document.getElementById('tag-sheet').classList.add('open')
+}
+function closeSheet(){ document.getElementById('tag-sheet').classList.remove('open') }
+
+function toggleChip(el,tag){
+  if(el.classList.contains('on')){
+    el.classList.remove('on')
+    selTags=selTags.filter(t=>t!==tag)
+  } else {
+    el.classList.add('on')
+    if(!selTags.includes(tag)) selTags.push(tag)
+  }
+  renderSelTags()
+}
+
+function renderSelTags(){
+  document.getElementById('selected-row').innerHTML=selTags.map(t=>`
+    <div class="sel-tag">
+      ${esc(t)}
+      <button class="sel-tag-del" onclick="removeTag('${t}')">×</button>
+    </div>
+  `).join('')
+}
+
+function removeTag(tag){
+  selTags=selTags.filter(t=>t!==tag)
+  document.querySelectorAll(`.tag-chip[data-tag="${tag}"]`).forEach(c=>c.classList.remove('on'))
+  renderSelTags()
+}
+
+function addCustomTag(){
+  const inp=document.getElementById('custom-tag-input')
+  let v=inp.value.trim()
+  if(!v) return
+  if(!v.startsWith('#')) v='#'+v
+  if(!selTags.includes(v)){ selTags.push(v); renderSelTags() }
+  inp.value=''
+}
+
+function tagKeydown(e){ if(e.key==='Enter') addCustomTag() }
+
+function saveExcerpt(){
+  const text=pendingExText
+  if(!text) return
+  const post=POSTS.find(p=>p.id===currentPostId)
+  excerpts.push({
+    id:uid(), postId:currentPostId,
+    postTitle:post?.title||'',
+    text, tags:[...selTags],
+    ts:Date.now()
+  })
+  saveEx()
+  closeSheet()
+  pendingExText=null
+  toast('已保存到摘录本 ✦')
+}
+
+// ══════════════════════════════════════════
+//  EXCERPTS PAGE
+// ══════════════════════════════════════════
+function allTags(){
+  const s=new Set()
+  excerpts.forEach(e=>e.tags.forEach(t=>s.add(t)))
+  return [...s]
+}
+
+function selectFilter(tag){
+  activeFilter=tag
+  renderExcerpts()
+}
+
+function renderExcerpts(){
+  const q=(document.getElementById('search-input')?.value||'').toLowerCase()
+  let list=[...excerpts]
+  if(activeFilter!=='all') list=list.filter(e=>e.tags.includes(activeFilter))
+  if(q) list=list.filter(e=>
+    e.text.toLowerCase().includes(q)||
+    e.tags.some(t=>t.toLowerCase().includes(q))||
+    e.postTitle.toLowerCase().includes(q)
+  )
+  list.sort((a,b)=>b.ts-a.ts)
+
+  // Filter row
+  const tags=allTags()
+  document.getElementById('filter-row').innerHTML=
+    `<div class="f-chip ${activeFilter==='all'?'on':''}" onclick="selectFilter('all')">全部</div>`+
+    tags.map(t=>`<div class="f-chip ${activeFilter===t?'on':''}" onclick="selectFilter('${t.replace(/'/g,"\\'")}')">${esc(t)}</div>`).join('')
+
+  document.getElementById('ex-count').textContent=`共 ${list.length} 条摘录`
+
+  const el=document.getElementById('ex-list')
+  if(list.length===0){
+    el.innerHTML=`<div class="empty-state">
+      <div class="empty-icon">✦</div>
+      <div class="empty-text">${excerpts.length===0?'还没有摘录，去笔记里划线试试~':'没有符合条件的摘录'}</div>
+    </div>`
+    return
+  }
+
+  el.innerHTML=list.map(e=>`
+    <div class="ex-item">
+      <div class="ex-text">${esc(e.text)}</div>
+      <div class="ex-source">来自《${esc(e.postTitle)}》</div>
+      ${e.tags.length?`<div class="ex-tags">${e.tags.map(t=>`<span class="ex-tag">${esc(t)}</span>`).join('')}</div>`:''}
+    </div>
+  `).join('')
+}
+
+// ══════════════════════════════════════════
+//  EXPORT CSV
+// ══════════════════════════════════════════
+function exportCSV(){
+  if(excerpts.length===0){ toast('摘录本还是空的~'); return }
+  const rows=[['摘录内容','来源笔记','标签','保存时间'],
+    ...excerpts.map(e=>[
+      e.text, e.postTitle,
+      e.tags.join(' '),
+      new Date(e.ts).toLocaleDateString('zh-CN')
+    ])
+  ]
+  const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n')
+  const blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'})
+  const url=URL.createObjectURL(blob)
+  const a=document.createElement('a')
+  a.href=url
+  a.download=`摘录本_${new Date().toLocaleDateString('zh-CN')}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+  toast('导出成功 ✓')
+}
+
+// ══════════════════════════════════════════
+//  EVENTS
+// ══════════════════════════════════════════
+document.addEventListener('mouseup',  ()=>setTimeout(checkSel,50))
+document.addEventListener('touchend', ()=>setTimeout(checkSel,120))
+
+// Click outside popup → hide
+document.addEventListener('click', e=>{
+  if(!e.target.closest('#sel-popup')&&!e.target.closest('.post-para')){
+    hidePopup()
+  }
+})
+
+// ── INIT ──
+renderHome()
+</script>
+</body>
+</html>
